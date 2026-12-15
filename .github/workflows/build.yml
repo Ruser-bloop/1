@@ -1,0 +1,30 @@
+name: Build Paper 26.3 Plugin
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Скачать код из репозитория
+        uses: actions/checkout@v4
+
+      - name: Установить Java 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Собрать JAR через Maven
+        run: mvn -B package --file pom.xml
+
+      - name: Загрузить готовый плагин
+        uses: actions/upload-artifact@v4
+        with:
+          name: LegendaryCrossbow-26.3
+          path: target/LegendaryCrossbow-*.jar
