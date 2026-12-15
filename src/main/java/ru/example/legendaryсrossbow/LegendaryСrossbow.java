@@ -42,7 +42,7 @@ public class LegendaryCrossbow extends JavaPlugin implements Listener {
                     int filled = (int) (prog * 20);
                     String bar = "█".repeat(filled) + "░".repeat(20 - filled);
                     if (prog >= 1.0) {
-                        p.sendActionBar(Component.text("✦ ЗАРЯЖЕН (5/5) ✦", NamedTextColor.GREEN, TextDecoration.BOLD));
+                        p.sendActionBar(Component.text("✦ МАГАЗИН ЗАРЯЖЕН (5/5) ✦", NamedTextColor.GREEN, TextDecoration.BOLD));
                         return true;
                     }
                     p.sendActionBar(Component.text(String.format("Зарядка: [%s] %.1f сек.", bar, (7000.0 - ms) / 1000.0), NamedTextColor.GOLD));
