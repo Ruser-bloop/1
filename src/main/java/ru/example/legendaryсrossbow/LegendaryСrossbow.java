@@ -155,8 +155,14 @@ public class LegendaryCrossbow extends JavaPlugin implements Listener {
 
     private void spawnExtra(Player p, Entity orig, Location loc, Vector v) {
         if (orig instanceof AbstractArrow src) {
-            AbstractArrow dst = loc.getWorld().spawn(loc, orig instanceof SpectralArrow ? SpectralArrow.class : Arrow.class);
-            if (src instanceof Arrow a && dst instanceof Arrow b) b.setBasePotionType(a.getBasePotionType());
+            AbstractArrow dst;
+            if (orig instanceof SpectralArrow) {
+                dst = loc.getWorld().spawn(loc, SpectralArrow.class);
+            } else {
+                Arrow aDst = loc.getWorld().spawn(loc, Arrow.class);
+                if (src instanceof Arrow aSrc) aDst.setBasePotionType(aSrc.getBasePotionType());
+                dst = aDst;
+            }
             dst.setShooter(p); dst.setVelocity(v); dst.setDamage(src.getDamage()); dst.setCritical(src.isCritical());
             dst.setPierceLevel(src.getPierceLevel()); dst.setFireTicks(src.getFireTicks()); dst.setPickupStatus(AbstractArrow.PickupStatus.CREATIVE_ONLY);
         } else if (orig instanceof Firework src) {
