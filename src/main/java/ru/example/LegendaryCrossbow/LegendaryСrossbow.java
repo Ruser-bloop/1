@@ -3,219 +3,165 @@ package ru.example.legendarycrossbow;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Particle;
-import org.bukkit.Sound;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandSender;
+import org.bukkit.*;
+import org.bukkit.command.*;
 import org.bukkit.enchantments.Enchantment;
-import org.bukkit.entity.AbstractArrow;
-import org.bukkit.entity.Arrow;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.Firework;
-import org.bukkit.entity.Player;
-import org.bukkit.entity.SpectralArrow;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.ItemFlag;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.CrossbowMeta;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataContainer;
-import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.inventory.*;
+import org.bukkit.inventory.meta.*;
+import org.bukkit.persistence.*;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 public class LegendaryCrossbow extends JavaPlugin implements Listener {
-
-    private NamespacedKey legendaryKey;
-    private NamespacedKey ammoKey;
-    private NamespacedKey modeKey;
-
-    private static final int MAX_AMMO = 5;
-    private static final double[] SPREAD_ANGLES = {-12.0, -6.0, 6.0, 12.0};
-    private final Map<UUID, Long> chargingPlayers = new HashMap<>();
+    private NamespacedKey legendaryKey, ammoKey, modeKey;
+    private static final double[] SPREAD = {-12.0, -6.0, 6.0, 12.0};
+    private final Map<UUID, Long> charging = new HashMap<>();
 
     @Override
     public void onEnable() {
-        this.legendaryKey = new NamespacedKey(this, "five_shot_crossbow");
-        this.ammoKey = new NamespacedKey(this, "crossbow_ammo");
-        this.modeKey = new NamespacedKey(this, "crossbow_mode");
+        legendaryKey = new NamespacedKey(this, "five_shot_crossbow");
+        ammoKey = new NamespacedKey(this, "crossbow_ammo");
+        modeKey = new NamespacedKey(this, "crossbow_mode");
         getServer().getPluginManager().registerEvents(this, this);
-        startChargeBarTask();
-    }
-
-    @Override
-    public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage(Component.text("Команда доступна только игрокам.", NamedTextColor.RED));
-            return true;
-        }
-
-        player.getInventory().addItem(createLegendaryCrossbow());
-        player.sendMessage(Component.text("Вы получили легендарное оружие: ", NamedTextColor.GOLD)
-                .append(Component.text("Многозарядный Арбач", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)));
-        player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
-        return true;
-    }
-
-    private ItemStack createLegendaryCrossbow() {
-        ItemStack crossbow = new ItemStack(Material.CROSSBOW);
-        ItemMeta meta = crossbow.getItemMeta();
-
-        if (meta != null) {
-            meta.displayName(Component.text("✦ Многозарядный Арбач ✦", NamedTextColor.GOLD, TextDecoration.BOLD)
-                    .decoration(TextDecoration.ITALIC, false));
-
-            meta.lore(List.of(
-                    Component.text("ЛЕГЕНДАРНОЕ ОРУЖИЕ", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD)
-                            .decoration(TextDecoration.ITALIC, false),
-                    Component.empty(),
-                    Component.text("Магазин на 5 зарядов за одну", NamedTextColor.GRAY)
-                            .decoration(TextDecoration.ITALIC, false),
-                    Component.text("перезарядку (7 секунд).", NamedTextColor.GRAY)
-                            .decoration(TextDecoration.ITALIC, false),
-                    Component.empty(),
-                    Component.text("• Очередь: 5 одиночных выстрелов", NamedTextColor.YELLOW)
-                            .decoration(TextDecoration.ITALIC, false),
-                    Component.text("• Shift + ЛКМ: сменить режим", NamedTextColor.AQUA)
-                            .decoration(TextDecoration.ITALIC, false),
-                    Component.text("• Неразрушимый корпус", NamedTextColor.AQUA)
-                            .decoration(TextDecoration.ITALIC, false)
-            ));
-
-            meta.addEnchant(Enchantment.QUICK_CHARGE, -23, true);
-            meta.addEnchant(Enchantment.PIERCING, 4, true);
-            meta.setUnbreakable(true);
-            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_UNBREAKABLE);
-
-            PersistentDataContainer pdc = meta.getPersistentDataContainer();
-            pdc.set(legendaryKey, PersistentDataType.BYTE, (byte) 1);
-            pdc.set(ammoKey, PersistentDataType.INTEGER, 0);
-            pdc.set(modeKey, PersistentDataType.STRING, "SINGLE"); // SINGLE или BURST
-
-            crossbow.setItemMeta(meta);
-        }
-
-        return crossbow;
-    }
-
-    private boolean isLegendaryCrossbow(ItemStack item) {
-        if (item == null || item.getType() != Material.CROSSBOW || !item.hasItemMeta()) return false;
-        Byte val = item.getItemMeta().getPersistentDataContainer().get(legendaryKey, PersistentDataType.BYTE);
-        return val != null && val == 1;
-    }
-
-    @EventHandler
-    public void onInteract(PlayerInteractEvent event) {
-        ItemStack item = event.getItem();
-        if (!isLegendaryCrossbow(item)) return;
-
-        Player player = event.getPlayer();
-        Action action = event.getAction();
-
-        // Переключение режима по Shift + ЛКМ
-        if (player.isSneaking() && (action == Action.LEFT_CLICK_AIR || action == Action.LEFT_CLICK_BLOCK)) {
-            ItemMeta meta = item.getItemMeta();
-            PersistentDataContainer pdc = meta.getPersistentDataContainer();
-            String currentMode = pdc.getOrDefault(modeKey, PersistentDataType.STRING, "SINGLE");
-            String nextMode = currentMode.equals("SINGLE") ? "BURST" : "SINGLE";
-
-            pdc.set(modeKey, PersistentDataType.STRING, nextMode);
-            item.setItemMeta(meta);
-
-            String modeName = nextMode.equals("SINGLE") ? "ОДИНОЧНЫЙ (по 1 стреле)" : "ЗАЛП (все заряды сразу)";
-            player.sendActionBar(Component.text("Режим стрельбы: ", NamedTextColor.GOLD)
-                    .append(Component.text(modeName, NamedTextColor.AQUA, TextDecoration.BOLD)));
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 1.0f, 1.5f);
-            return;
-        }
-
-        // Начало 7-секундной зарядки, если арбалет пустой
-        if ((action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK)
-                && item.getItemMeta() instanceof CrossbowMeta crossbowMeta
-                && !crossbowMeta.hasChargedProjectiles()) {
-            chargingPlayers.put(player.getUniqueId(), System.currentTimeMillis());
-        }
-    }
-
-    private void startChargeBarTask() {
         new BukkitRunnable() {
             @Override
             public void run() {
-                if (chargingPlayers.isEmpty()) return;
-
-                chargingPlayers.entrySet().removeIf(entry -> {
-                    Player player = Bukkit.getPlayer(entry.getKey());
-                    if (player == null || !player.isOnline() || !player.isHandRaised()) {
+                charging.entrySet().removeIf(e -> {
+                    Player p = Bukkit.getPlayer(e.getKey());
+                    if (p == null || !p.isOnline() || !p.isHandRaised() || !isLegendary(p.getInventory().getItem(p.getHandRaised()))) return true;
+                    long ms = System.currentTimeMillis() - e.getValue();
+                    double prog = Math.min(1.0, ms / 7000.0);
+                    int filled = (int) (prog * 20);
+                    String bar = "█".repeat(filled) + "░".repeat(20 - filled);
+                    if (prog >= 1.0) {
+                        p.sendActionBar(Component.text("✦ ЗАРЯЖЕН (5/5) ✦", NamedTextColor.GREEN, TextDecoration.BOLD));
                         return true;
                     }
-
-                    ItemStack activeItem = player.getInventory().getItem(player.getHandRaised());
-                    if (!isLegendaryCrossbow(activeItem)) {
-                        return true;
-                    }
-
-                    long elapsedMs = System.currentTimeMillis() - entry.getValue();
-                    double progress = Math.min(1.0, elapsedMs / 7000.0);
-
-                    int totalBars = 20;
-                    int filledBars = (int) (progress * totalBars);
-                    String bar = "█".repeat(filledBars) + "░".repeat(totalBars - filledBars);
-
-                    if (progress >= 1.0) {
-                        player.sendActionBar(Component.text("✦ МАГАЗИН ЗАРЯЖЕН (5/5) ✦", NamedTextColor.GREEN, TextDecoration.BOLD));
-                        return true;
-                    } else {
-                        double remainingSec = Math.max(0.0, (7000.0 - elapsedMs) / 1000.0);
-                        String text = String.format("Зарядка: [%s] %.1f сек.", bar, remainingSec);
-                        player.sendActionBar(Component.text(text, NamedTextColor.GOLD));
-                        return false;
-                    }
+                    p.sendActionBar(Component.text(String.format("Зарядка: [%s] %.1f сек.", bar, (7000.0 - ms) / 1000.0), NamedTextColor.GOLD));
+                    return false;
                 });
             }
         }.runTaskTimer(this, 0L, 2L);
     }
 
+    @Override
+    public boolean onCommand(@NotNull CommandSender s, @NotNull Command c, @NotNull String l, @NotNull String[] a) {
+        if (!(s instanceof Player p)) return true;
+        ItemStack bow = new ItemStack(Material.CROSSBOW);
+        ItemMeta m = bow.getItemMeta();
+        m.displayName(Component.text("✦ Арбач ✦", NamedTextColor.GOLD, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false));
+        m.lore(List.of(
+                Component.text("ЛЕГЕНДАРНОЕ ОРУЖИЕ", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false),
+                Component.text("Магазин на 5 зарядов (перезарядка 7 сек.)", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("• Очередь: 5 выстрелов по 1 стреле", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
+                Component.text("• Shift + ЛКМ: сменить режим (Очередь / Залп)", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false)
+        ));
+        m.addEnchant(Enchantment.QUICK_CHARGE, -23, true);
+        m.addEnchant(Enchantment.PIERCING, 4, true);
+        m.setUnbreakable(true);
+        m.addItemFlags(ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_UNBREAKABLE);
+        PersistentDataContainer pdc = m.getPersistentDataContainer();
+        pdc.set(legendaryKey, PersistentDataType.BYTE, (byte) 1);
+        pdc.set(ammoKey, PersistentDataType.INTEGER, 0);
+        pdc.set(modeKey, PersistentDataType.STRING, "SINGLE");
+        bow.setItemMeta(m);
+        p.getInventory().addItem(bow);
+        p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+        return true;
+    }
+
+    private boolean isLegendary(ItemStack i) {
+        return i != null && i.getType() == Material.CROSSBOW && i.hasItemMeta()
+                && Objects.equals(i.getItemMeta().getPersistentDataContainer().get(legendaryKey, PersistentDataType.BYTE), (byte) 1);
+    }
+
     @EventHandler
-    public void onCrossbowShoot(EntityShootBowEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-
-        ItemStack bow = event.getBow();
-        if (!isLegendaryCrossbow(bow) || !(bow.getItemMeta() instanceof CrossbowMeta meta)) return;
-
-        chargingPlayers.remove(player.getUniqueId());
-
-        PersistentDataContainer pdc = meta.getPersistentDataContainer();
-        int currentAmmo = pdc.getOrDefault(ammoKey, PersistentDataType.INTEGER, 0);
-        String mode = pdc.getOrDefault(modeKey, PersistentDataType.STRING, "SINGLE");
-
-        // Если магазин был пуст — значит игрок только что завершил 7-секундную зарядку
-        if (currentAmmo <= 0) {
-            currentAmmo = MAX_AMMO;
+    public void onInteract(PlayerInteractEvent e) {
+        ItemStack item = e.getItem();
+        if (!isLegendary(item)) return;
+        Player p = e.getPlayer();
+        Action act = e.getAction();
+        if (p.isSneaking() && (act == Action.LEFT_CLICK_AIR || act == Action.LEFT_CLICK_BLOCK)) {
+            ItemMeta m = item.getItemMeta();
+            PersistentDataContainer pdc = m.getPersistentDataContainer();
+            String next = pdc.getOrDefault(modeKey, PersistentDataType.STRING, "SINGLE").equals("SINGLE") ? "BURST" : "SINGLE";
+            pdc.set(modeKey, PersistentDataType.STRING, next);
+            item.setItemMeta(m);
+            p.sendActionBar(Component.text("Режим: " + (next.equals("SINGLE") ? "ОДИНОЧНЫЙ (по 1)" : "ЗАЛП (все сразу)"), NamedTextColor.AQUA));
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1.5f);
+            return;
         }
+        if ((act == Action.RIGHT_CLICK_AIR || act == Action.RIGHT_CLICK_BLOCK) && item.getItemMeta() instanceof CrossbowMeta cm && !cm.hasChargedProjectiles()) {
+            charging.put(p.getUniqueId(), System.currentTimeMillis());
+        }
+    }
 
-        Entity mainProjectile = event.getProjectile();
-        Location spawnLoc = mainProjectile.getLocation();
+    @EventHandler
+    public void onShoot(EntityShootBowEvent e) {
+        if (!(e.getEntity() instanceof Player p) || !isLegendary(e.getBow()) || !(e.getBow().getItemMeta() instanceof CrossbowMeta meta)) return;
+        charging.remove(p.getUniqueId());
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        int ammo = pdc.getOrDefault(ammoKey, PersistentDataType.INTEGER, 0);
+        if (ammo <= 0) ammo = 5;
+        String mode = pdc.getOrDefault(modeKey, PersistentDataType.STRING, "SINGLE");
+        Entity proj = e.getProjectile();
+        Location loc = proj.getLocation();
 
         if (mode.equals("BURST")) {
-            // Режим ЗАЛПА: выпускаем все оставшиеся заряды веером
-            int extraShots = currentAmmo - 1;
-            Vector baseVelocity = mainProjectile.getVelocity();
+            for (int i = 0; i < ammo - 1 && i < SPREAD.length; i++) {
+                double rad = Math.toRadians(SPREAD[i]);
+                Vector v = proj.getVelocity().clone();
+                v.setX(v.getX() * Math.cos(rad) - v.getZ() * Math.sin(rad)).setZ(v.getX() * Math.sin(rad) + v.getZ() * Math.cos(rad));
+                spawnExtra(p, proj, loc, v);
+            }
+            pdc.set(ammoKey, PersistentDataType.INTEGER, 0);
+            e.getBow().setItemMeta(meta);
+            p.sendActionBar(Component.text("Заряды: 0/5 (Перезарядка)", NamedTextColor.RED));
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WITHER_SHOOT, 0.7f, 1.4f);
+        } else {
+            ammo--;
+            pdc.set(ammoKey, PersistentDataType.INTEGER, ammo);
+            if (ammo > 0) {
+                ItemStack nextProj = proj instanceof SpectralArrow ? new ItemStack(Material.SPECTRAL_ARROW)
+                        : proj instanceof Firework fw ? createFw(fw) : new ItemStack(Material.ARROW);
+                meta.setChargedProjectiles(List.of(nextProj));
+                ItemStack updated = e.getBow().clone();
+                updated.setItemMeta(meta);
+                int slot = p.getInventory().getHeldItemSlot();
+                Bukkit.getScheduler().runTask(this, () -> { if (isLegendary(p.getInventory().getItem(slot))) p.getInventory().setItem(slot, updated); });
+                p.sendActionBar(Component.text("Осталось зарядов: " + ammo + "/5", NamedTextColor.GOLD, TextDecoration.BOLD));
+            } else {
+                e.getBow().setItemMeta(meta);
+                p.sendActionBar(Component.text("Заряды: 0/5 (Перезарядка)", NamedTextColor.RED));
+            }
+            p.getWorld().playSound(p.getLocation(), Sound.ENTITY_ARROW_SHOOT, 1f, 1.3f);
+        }
+        p.getWorld().spawnParticle(Particle.FLAME, loc, 8, 0.1, 0.1, 0.1, 0.02);
+    }
 
-            for (int i = 0; i < extraShots && i < SPREAD_ANGLES.length; i++) {
-                Vector rotatedVelocity = rotateAroundY(baseVelocity.clone(), Math.toRadians(SPREAD_ANGLES[i]));
+    private ItemStack createFw(Firework fw) {
+        ItemStack i = new ItemStack(Material.FIREWORK_ROCKET);
+        i.setItemMeta(fw.getFireworkMeta());
+        return i;
+    }
+
+    private void spawnExtra(Player p, Entity orig, Location loc, Vector v) {
+        if (orig instanceof AbstractArrow src) {
+            AbstractArrow dst = loc.getWorld().spawn(loc, orig instanceof SpectralArrow ? SpectralArrow.class : Arrow.class);
+            if (src instanceof Arrow a && dst instanceof Arrow b) b.setBasePotionType(a.getBasePotionType());
+            dst.setShooter(p); dst.setVelocity(v); dst.setDamage(src.getDamage()); dst.setCritical(src.isCritical());
+            dst.setPierceLevel(src.getPierceLevel()); dst.setFireTicks(src.getFireTicks()); dst.setPickupStatus(AbstractArrow.PickupStatus.CREATIVE_ONLY);
+        } else if (orig instanceof Firework src) {
+            Firework dst = loc.getWorld().spawn(loc, Firework.class);
+            dst.setFireworkMeta(src.getFireworkMeta()); dst.setShotAtAngle(true); dst.setShooter(p); dst.setVelocity(v);
+        }
+    }
+}
